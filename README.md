@@ -50,12 +50,22 @@ clip's caption file (`clip-1.txt`).
 
 ## The editor
 
-`public/editor` holds a browser build of FilmCraft. Open a clip and choose **Open in editor**: the clip loads on a
-timeline, and an export from the editor is saved back as the clip. To rebuild it from source (needs Rust):
+Open a clip and choose **Open in editor**: the clip loads on a FilmCraft timeline inside the studio. **Export and
+save** exports the timeline and replaces the clip with it.
+
+The editor is a browser build of FilmCraft and is not committed here, because the build is about 100 MB (34 MB over
+the wire). Build it once; it needs Rust and takes around half an hour the first time:
 
 ```bash
 bun run build:editor
 ```
+
+If [binaryen](https://github.com/WebAssembly/binaryen)'s `wasm-opt` is on your PATH the build uses it and comes out
+about 40 MB smaller. Until the editor is built, everything else works and the editor page says how to install it.
+
+At the pinned FilmCraft version, its browser build cannot encode H.264, so the studio has it export ProRes and
+converts that to an H.264 MP4 when it saves. Exporting runs in the browser tab at a few frames a second without a
+GPU, faster with one; keep the tab open and in front while it runs.
 
 ## Things to know
 

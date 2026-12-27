@@ -33,9 +33,10 @@ SOFTWARE.
 
 ## storytold/filmcraft
 
-The editor in `public/editor` is a browser build of [FilmCraft](https://github.com/storytold/filmcraft) at commit
-`4ef95a7`, made by `scripts/build-editor.sh`. FilmCraft is licensed MIT OR Apache-2.0; its licence texts, `NOTICE`
-and `ATTRIBUTION.md` are copied into `public/editor` beside the build.
+`scripts/build-editor.sh` builds [FilmCraft](https://github.com/storytold/filmcraft) at commit `4ef95a7` for the
+browser and installs it in `public/editor`, where the studio embeds it. The build is not committed to this
+repository. FilmCraft is licensed MIT OR Apache-2.0; the script copies its licence texts, `NOTICE` and
+`ATTRIBUTION.md` into `public/editor` beside the build.
 
 ## Inter
 

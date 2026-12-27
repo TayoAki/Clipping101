@@ -71,7 +71,7 @@ export default function Results() {
         <Section title="Posted clips" hint="Most views first. Most clips stay small and one now and then carries the rest; that is normal.">
           <ul className="overflow-hidden rounded-lg border">
             {ranked.map((clip) => {
-              const value = worth(clip, campaigns.get(clip.campaignId));
+              const value = clip.stage === "rejected" ? null : worth(clip, campaigns.get(clip.campaignId));
               return (
                 <li key={clip.id} className="border-b last:border-b-0">
                   <Link href={`/clips/${clip.id}`} className="flex items-center gap-3 px-3 py-2 text-[13px] hover:bg-accent/40">

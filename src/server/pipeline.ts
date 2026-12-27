@@ -7,6 +7,9 @@ import type { Campaign, Check, Clip, ClipStyle, Constraints, Footage, Pay, PostC
 
 const DEFAULT_STYLE: ClipStyle = { cropX: 0.5, captionSize: 84, captionY: 0.68, showHook: true };
 
+/** The model is asked for lists but now and then sends one string or nothing; either way the caller gets a list of strings. */
+const list = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && item.trim() !== "") : typeof value === "string" && value.trim() ? [value] : []);
+
 const campaignOf = (campaignId: string) => {
   const campaign = read().campaigns.find((row) => row.id === campaignId);
   if (!campaign) throw new Error("That campaign no longer exists");
@@ -101,19 +104,19 @@ export async function addCampaign(input: { url: string | null; brief: string; na
       minSeconds: c.minSeconds ?? null,
       maxSeconds: c.maxSeconds ?? null,
       musicAllowed: c.musicAllowed ?? null,
-      platforms: c.platforms ?? [],
+      platforms: list(c.platforms),
       requiredCaption: c.requiredCaption ?? null,
-      hashtags: c.hashtags ?? [],
+      hashtags: list(c.hashtags),
       disclosure: c.disclosure ?? null,
-      countries: c.countries ?? [],
+      countries: list(c.countries),
       submitWithinMinutes: c.submitWithinMinutes ?? null,
       officialFootageOnly: c.officialFootageOnly ?? null,
     },
-    rules: (analysis.rules ?? []).map((text) => ({ id: id("rule"), text, source: "brief" as const })),
+    rules: list(analysis.rules).map((text) => ({ id: id("rule"), text, source: "brief" as const })),
     hooks: [],
     research: null,
     ...scoreCampaign(pay, analysis.talking ?? null),
-    unknowns: [...(analysis.unknowns ?? []), ...(scrapeNote ? [scrapeNote] : [])],
+    unknowns: [...list(analysis.unknowns), ...(scrapeNote ? [scrapeNote] : [])],
     joined: false,
     createdAt: now(),
   };
@@ -155,8 +158,8 @@ export async function runResearch(campaignId: string) {
   write((db) => {
     const row = db.campaigns.find((item) => item.id === campaignId);
     if (!row) return;
-    row.research = { at: now(), query, patterns: reply.patterns ?? [], topics: reply.topics ?? [], typicalSeconds: reply.typicalSeconds ?? null, samples: samples.slice(0, 12), note };
-    row.hooks = (reply.hooks ?? []).map((hook) => ({ id: id("hook"), text: hook.text, why: hook.why }));
+    row.research = { at: now(), query, patterns: list(reply.patterns), topics: list(reply.topics), typicalSeconds: reply.typicalSeconds ?? null, samples: samples.slice(0, 12), note };
+    row.hooks = (Array.isArray(reply.hooks) ? reply.hooks : []).filter((hook) => hook?.text).map((hook) => ({ id: id("hook"), text: hook.text, why: hook.why ?? "" }));
   });
 }
 
@@ -267,7 +270,7 @@ Transcript:\n${transcript}`;
   const moments = await chatJson<Moment[]>(PICKER, brief, 6000);
   write((db) => {
     let n = db.clips.filter((clip) => clip.campaignId === campaign.id).reduce((top, clip) => Math.max(top, clip.n), 0);
-    for (const moment of moments) {
+    for (const moment of Array.isArray(moments) ? moments : []) {
       const first = sentences[moment.from];
       const last = sentences[moment.to];
       if (!first || !last || last.end <= first.start) continue;
@@ -352,7 +355,10 @@ Words spoken: ${spoken}`,
     ...(await Promise.all(stills.map((file) => imagePart(inWorkspace(file))))),
   ];
   const review = await chatJson<Review>(REVIEWER, parts, 3000);
-  return { checks: [...measured, ...(review.checks ?? []).map((check) => ({ rule: check.rule, pass: check.pass ?? null, note: check.note ?? "" }))], copy: review.copy, visual: review.visual ?? null };
+  if (!review.copy?.caption) throw new Error("The rule check came back without post copy. Try the clip again.");
+  const copy: PostCopy = { caption: review.copy.caption, hashtags: list(review.copy.hashtags), disclosure: review.copy.disclosure || null, whopTitle: review.copy.whopTitle || clip.hook };
+  const checks = (Array.isArray(review.checks) ? review.checks : []).filter((check) => check?.rule).map((check) => ({ rule: check.rule, pass: typeof check.pass === "boolean" ? check.pass : null, note: check.note ?? "" }));
+  return { checks: [...measured, ...checks], copy, visual: typeof review.visual === "string" && review.visual.trim() ? review.visual : null };
 }
 
 const copyText = (clip: Clip, copy: PostCopy) =>
@@ -487,7 +493,7 @@ Return: {
  "clips": for every clip the pasted text mentions: {"n": clip number, "views": number or null, "status": "approved"|"rejected"|"pending"|null, "rejectReason": the stated reason or null},
  "newHooks": 3-5 new hook ideas {"text","why"} that follow what is working
 }
-With few clips or few views, say plainly that it is too early to conclude much. Do not invent numbers.`;
+Keep "working", "doMore" and "stop" to at most 3 lines each, one sentence per line. With few clips or few views, say plainly that it is too early to conclude much. Do not invent numbers.`;
 
 export async function dailyReview(campaignId: string, pasted: string): Promise<string> {
   const campaign = campaignOf(campaignId);
@@ -502,10 +508,10 @@ export async function dailyReview(campaignId: string, pasted: string): Promise<s
   const reasons: { clipId: string; reason: string }[] = [];
   const insightId = id("ins");
   write((db) => {
-    db.insights.push({ id: insightId, campaignId, at: now(), input: pasted, working: reply.working ?? [], doMore: reply.doMore ?? [], stop: reply.stop ?? [], budgetNote: reply.budgetNote ?? null });
+    db.insights.push({ id: insightId, campaignId, at: now(), input: pasted, working: list(reply.working), doMore: list(reply.doMore), stop: list(reply.stop), budgetNote: reply.budgetNote ?? null });
     const row = db.campaigns.find((item) => item.id === campaignId);
-    if (row) for (const hook of reply.newHooks ?? []) row.hooks.unshift({ id: id("hook"), text: hook.text, why: hook.why });
-    for (const update of reply.clips ?? []) {
+    if (row) for (const hook of Array.isArray(reply.newHooks) ? reply.newHooks : []) if (hook?.text) row.hooks.unshift({ id: id("hook"), text: hook.text, why: hook.why ?? "" });
+    for (const update of Array.isArray(reply.clips) ? reply.clips : []) {
       const clip = db.clips.find((item) => item.campaignId === campaignId && item.n === update.n);
       if (!clip) continue;
       if (typeof update.views === "number") clip.views = update.views;

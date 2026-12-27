@@ -22,9 +22,9 @@ async function ffmpeg(args: string[]) {
   }
 }
 
-export async function probeVideo(file: string): Promise<{ seconds: number; width: number; height: number; hasAudio: boolean }> {
+export async function probeVideo(file: string): Promise<{ seconds: number; width: number; height: number; hasAudio: boolean; codec: string }> {
   const { stdout } = await run(FFPROBE, ["-v", "error", "-print_format", "json", "-show_streams", "-show_format", file]);
-  const data = JSON.parse(stdout) as { format?: { duration?: string }; streams?: { codec_type?: string; width?: number; height?: number; side_data_list?: { rotation?: number }[] }[] };
+  const data = JSON.parse(stdout) as { format?: { duration?: string }; streams?: { codec_type?: string; codec_name?: string; width?: number; height?: number; side_data_list?: { rotation?: number }[] }[] };
   const video = data.streams?.find((stream) => stream.codec_type === "video");
   if (!video?.width || !video.height) throw new Error("This file has no video track");
   const rotated = Math.abs(video.side_data_list?.find((side) => side.rotation !== undefined)?.rotation ?? 0) % 180 === 90;
@@ -33,6 +33,7 @@ export async function probeVideo(file: string): Promise<{ seconds: number; width
     width: rotated ? video.height : video.width,
     height: rotated ? video.width : video.height,
     hasAudio: data.streams?.some((stream) => stream.codec_type === "audio") ?? false,
+    codec: video.codec_name ?? "",
   };
 }
 
@@ -180,4 +181,9 @@ export async function stillsOf(clipFile: string, seconds: number, prefix: string
     files.push(file);
   }
   return files;
+}
+
+/** Any video the editor exports (it writes ProRes in a MOV) becomes the H.264 MP4 every platform takes. */
+export async function toMp4(input: string, output: string) {
+  await ffmpeg(["-i", input, "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-movflags", "+faststart", "-f", "mp4", output]);
 }
